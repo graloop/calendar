@@ -55,12 +55,12 @@
           <h3>Calendars</h3>
           <p class="status">The tabs under the top bar. Every event is on one of them.</p>
           <ul id="settings-calendars" class="settings-calendars"></ul>
-          <p id="settings-status" class="error hidden"></p>
+          <p id="settings-status" class="error hidden" aria-live="polite"></p>
           <hr />
           <h3>Past imports</h3>
           <p class="status">Undo removes the events an import added and puts back the ones it changed.</p>
           <ul id="settings-imports" class="settings-imports"></ul>
-          <p id="settings-imports-status" class="error hidden"></p>
+          <p id="settings-imports-status" class="error hidden" aria-live="polite"></p>
           <p class="status app-version">Agenda v__APP_VERSION__</p>
         </div>
       </div>
@@ -81,7 +81,7 @@
   </nav>
 
   <main>
-    <p id="app-error" class="error hidden"></p>
+    <p id="app-error" class="error hidden" aria-live="polite"></p>
 
     <!-- The next 14 days, then the deadlines that slipped by. -->
     <section id="upcoming-view" class="view hidden">

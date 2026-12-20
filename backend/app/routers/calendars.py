@@ -3,10 +3,10 @@
 # least one, so a new event always has somewhere to go.
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import func, select, text
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from ..database import SessionLocal, engine, get_db
+from ..database import SessionLocal, get_db
 from ..models import Calendar, Event, Todo
 from ..schemas import CalendarCreate, CalendarOut, CalendarUpdate
 
@@ -19,9 +19,6 @@ STARTING_CALENDARS = ["School", "Personal", "Work"]
 def set_up_calendars() -> None:
     """Run at startup. Makes the starting calendars on a new database, and puts any
     event that has no calendar yet (one made before calendars existed) on the first."""
-    with engine.begin() as conn:
-        # add_missing_columns adds the column to an older table, but not its index.
-        conn.execute(text("CREATE INDEX IF NOT EXISTS ix_events_calendar_id ON events (calendar_id)"))
     with SessionLocal() as db:
         if db.scalar(select(func.count()).select_from(Calendar)) == 0:
             db.add_all(Calendar(name=name, position=i) for i, name in enumerate(STARTING_CALENDARS))

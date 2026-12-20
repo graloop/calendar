@@ -137,6 +137,13 @@ def test_more_than_a_year_away_is_an_error_both_ways():
         ("13:30 (75 min)", "13:30", "14:45"),
         ("13:30, 1h15", "13:30", "14:45"),
         ("14h30 pendant 2 h", "14:30", "16:30"),
+        ("13h30 pour 75 min", "13:30", "14:45"),
+        ("13h30 jusqu’à 15h", "13:30", "15:00"),  # a typographic apostrophe, as copied from a page
+        # One am/pm at the end is for both ends, unless the start would then come after the end.
+        ("1:30-3:20 pm", "13:30", "15:20"),
+        ("12:00-1:00 p.m.", "12:00", "13:00"),
+        ("11:00-1:00 pm", "11:00", "13:00"),
+        ("13:30-3:20 pm", "13:30", "15:20"),
         ("8:30 for 1.5 hours", "08:30", "10:00"),
         ("14h30", "14:30", None),
         ("9:05", "09:05", None),
@@ -260,9 +267,11 @@ def test_bullets_numbers_bold_and_extra_spaces():
     • 2026-11-26 | all day | other | - | `Something` |
     1. 2026-11-27 | 23:59 | deadline | ABC123 | Report |
     2) 2026-11-28 | all day | personal | - | Rest |
+    - [ ] 2026-11-29 | 23:59 | remise | ABC123 | TP 1
+    - [x] 2026-11-30 | 23:59 | remise | ABC123 | TP 2
     """
     got = events(text)
-    assert [e.title for e in got] == ["Lab 3", "Midterm", "Something", "Report", "Rest"]
+    assert [e.title for e in got] == ["Lab 3", "Midterm", "Something", "Report", "Rest", "TP 1", "TP 2"]
     assert not problems(text)
 
 
@@ -366,6 +375,14 @@ def test_except_with_a_list_and_in_french():
         "2026-09-08 | 13:30-15:20 | cours | XYZ789 | Cours | chaque semaine jusqu'au 2026-10-06 sauf 2026-09-15, 2026-09-22"
     )
     assert [e.date.day for e in got] == [8, 29, 6]
+
+
+def test_weekly_until_with_a_typographic_apostrophe_or_a_comma():
+    # Copied from a web page, "jusqu’au" has a curly apostrophe: it must still make a series, not one event.
+    for details in ("chaque semaine jusqu’au 2026-09-22", "weekly, until 2026-09-22"):
+        got = events(f"2026-09-08 | 13:30-15:20 | cours | XYZ789 | Cours | {details}")
+        assert [e.date.day for e in got] == [8, 15, 22], details
+        assert all(e.series and e.details is None for e in got)
 
 
 def test_series_mistakes_are_errors():

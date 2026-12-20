@@ -9,7 +9,7 @@ import os
 import re
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI, HTTPException, Request, status
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.routing import Route
@@ -59,13 +59,17 @@ app = FastAPI(
 # First of all, before any route: the public hostname reaches only the connector.
 app.add_middleware(PublicHostGuard)
 
-app.include_router(courses.router)
-app.include_router(events.router)
-app.include_router(calendars.router)
-app.include_router(todos.router)
+
+def same_site_only(request: Request) -> None:
+    """The page has no login, so another website open in the browser must not be
+    able to change the calendar from behind it. Browsers mark such requests
+    "cross-site"; a plain form POST to /api/imports/5/undo would otherwise work."""
+    if request.method not in ("GET", "HEAD") and request.headers.get("sec-fetch-site") == "cross-site":
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Changes come from the Agenda page only.")
 
 
-app.include_router(imports.router)
+for _area in (courses, events, calendars, todos, imports):
+    app.include_router(_area.router, dependencies=[Depends(same_site_only)])
 
 # Claude's connector, only with MCP_ENABLED and its settings right. Two plain
 # routes rather than a mount, so /mcp answers without a redirect to /mcp/.

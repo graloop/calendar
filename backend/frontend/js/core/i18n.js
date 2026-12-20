@@ -30,9 +30,10 @@ export function setLang(next) {
   location.reload();
 }
 
-// For dates. In English, the browser's own formats.
+// For dates. English is pinned too ("Tue, Nov 24, 2026"): a browser set to French
+// would otherwise write French dates inside English labels.
 export function locale() {
-  return lang === "fr" ? "fr-CA" : undefined;
+  return lang === "fr" ? "fr-CA" : "en-CA";
 }
 
 // t("{n} events", { n: 3 }) -> "3 événements"

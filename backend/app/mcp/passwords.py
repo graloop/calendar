@@ -40,6 +40,7 @@ def verify_password(password: str, stored: str | None) -> bool:
         candidate = hashlib.scrypt(
             password.encode("utf-8"), salt=base64.b64decode(salt), n=int(n), r=int(r), p=int(p), dklen=32
         )
+        expected = base64.b64decode(digest)  # inside the try: a damaged hash is a "no", not a crash
     except (ValueError, TypeError):
         return False
-    return hmac.compare_digest(candidate, base64.b64decode(digest)) and ok
+    return hmac.compare_digest(candidate, expected) and ok

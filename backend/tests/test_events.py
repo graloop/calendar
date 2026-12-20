@@ -173,3 +173,14 @@ def test_course_filter_reads_codes_like_the_form(client):
     add_event(client)
     assert len(client.get("/api/events?course=abc 123").json()) == 1
     assert client.get("/api/events?course=a;b").json() == []
+
+
+def test_another_website_can_not_change_the_calendar(client):
+    # The browser marks a request sent by another site's page "cross-site".
+    event = add_event(client)
+    other_site = {"sec-fetch-site": "cross-site"}
+    assert client.delete(f"/api/events/{event['id']}", headers=other_site).status_code == 403
+    assert client.post("/api/imports/1/undo", headers=other_site).status_code == 403
+    # Reading, and the page's own requests, are fine.
+    assert client.get(f"/api/events/{event['id']}", headers=other_site).status_code == 200
+    assert client.delete(f"/api/events/{event['id']}", headers={"sec-fetch-site": "same-origin"}).status_code == 204

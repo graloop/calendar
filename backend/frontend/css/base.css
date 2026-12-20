@@ -152,7 +152,7 @@ body {
 .icon-btn svg { width: 21px; height: 21px; }
 .icon-btn:hover, .icon-btn[aria-expanded="true"] { background: var(--nav-hover); color: #fff; }
 
-/* The tabs under the top bar: Upcoming, Week, Month. Real links, so each view has its address. */
+/* The tabs under the top bar: Upcoming, Week, Month, Import. Real links, so each view has its address. */
 .tabs {
   display: flex;
   gap: 4px;

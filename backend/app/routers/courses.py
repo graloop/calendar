@@ -16,8 +16,11 @@ PALETTE = ["#2563eb", "#059669", "#7c3aed", "#db2777", "#0891b2", "#ca8a04", "#4
 
 
 def next_color(db: Session) -> str:
+    """The first palette colour no course has yet (one freed by a removed course is
+    used again), then round the palette again once all ten are taken."""
+    used = set(db.scalars(select(Course.color)))
     count = db.scalar(select(func.count()).select_from(Course))
-    return PALETTE[count % len(PALETTE)]
+    return next((color for color in PALETTE if color not in used), PALETTE[count % len(PALETTE)])
 
 
 def get_or_create(db: Session, code: str | None) -> Course | None:

@@ -1,4 +1,5 @@
-/* The settings menu (the gear): language and courses. */
+/* The settings menu (the gear): language and courses. Its calendars are in
+   calendars.css, its past imports in import.css. */
 
 .lang-switch { display: flex; gap: 8px; }
 .lang-switch button { flex: 1; }

@@ -13,11 +13,14 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 
 from ..config import get_settings
 
-# The only paths the public hostname may reach.
-PUBLIC_PATHS = re.compile(r"^/(mcp/?|oauth/(authorize|token|register)|\.well-known/oauth-[\w-]+(/.*)?)$")
+# The only paths the public hostname may reach, matched whole (fullmatch). No
+# ".", "/" or anything else after the name: "/.well-known/oauth-x/../../index.html"
+# would otherwise reach the page's files, which resolve the "..".
+PUBLIC_PATHS = re.compile(r"/(mcp/?|oauth/(authorize|token|register)|\.well-known/oauth-[\w-]+(/mcp)?)")
 
-# What the home address never answers: the connector lives on the public hostname only.
-CONNECTOR_PATHS = re.compile(r"^/(mcp(/.*)?|oauth(/.*)?|\.well-known(/.*)?)$")
+# What the home address never answers: anything under the connector's three
+# names, whatever follows. The connector lives on the public hostname only.
+CONNECTOR_PATHS = re.compile(r"/(mcp|oauth|\.well-known)(/|$)")
 
 # Headers Cloudflare's tunnel adds to every request it brings in. Requests from
 # the home network don't have them, so seeing one means "came from the internet",
@@ -47,7 +50,7 @@ def is_public(scope: Scope, mcp_host: str) -> bool:
 def allowed(scope: Scope, mcp_host: str) -> bool:
     path = scope.get("path", "")
     if is_public(scope, mcp_host):
-        return bool(PUBLIC_PATHS.match(path))
+        return bool(PUBLIC_PATHS.fullmatch(path))
     return not CONNECTOR_PATHS.match(path)
 
 

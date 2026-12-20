@@ -114,6 +114,33 @@ def test_foreign_redirect_uri_is_refused(public_client):
     assert response.status_code == 400 and "location" not in response.headers
 
 
+def test_register_refuses_odd_redirect_uris_without_crashing(public_client):
+    for uris in [[{"a": 1}], [["x"]], [None], "https://claude.ai/api/mcp/auth_callback", []]:
+        refused = public_client.post("/oauth/register", json={"redirect_uris": uris})
+        assert refused.status_code == 400 and refused.json()["error"] == "invalid_redirect_uri", uris
+
+
+def test_a_too_short_verifier_is_refused_even_if_it_hashes_right(public_client):
+    # RFC 7636: the verifier is 43 to 128 characters, so a guessable one can't be used.
+    import base64
+    import hashlib
+
+    client_id = public_client.post("/oauth/register", json={"redirect_uris": [CALLBACK]}).json()["client_id"]
+    verifier = "abc"
+    challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
+    form = {
+        "client_id": client_id,
+        "redirect_uri": CALLBACK,
+        "response_type": "code",
+        "code_challenge": challenge,
+        "code_challenge_method": "S256",
+        "password": "fake connector password",
+    }
+    response = public_client.post("/oauth/authorize", data=form, follow_redirects=False)
+    code = parse_qs(urlparse(response.headers["location"]).query)["code"][0]
+    assert _trade(public_client, client_id, code, verifier).status_code == 400
+
+
 def test_plain_pkce_or_no_challenge_is_refused(public_client):
     client_id = public_client.post("/oauth/register", json={"redirect_uris": [CALLBACK]}).json()["client_id"]
     for method, challenge in [("plain", "a" * 43), ("S256", "")]:

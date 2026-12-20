@@ -17,6 +17,10 @@ def test_each_new_course_gets_another_colour(client):
     first = client.post("/api/courses", json={"code": "ABC123"}).json()
     second = client.post("/api/courses", json={"code": "XYZ789"}).json()
     assert first["color"] != second["color"]
+    # A removed course's colour is free again, and never given twice.
+    client.delete(f"/api/courses/{first['id']}")
+    third = client.post("/api/courses", json={"code": "DEF456"}).json()
+    assert third["color"] == first["color"] != second["color"]
 
 
 def test_codes_are_unique(client):

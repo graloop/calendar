@@ -145,3 +145,19 @@ def test_events_from_before_calendars_go_on_the_first_one(client):
     with TestClient(app) as restarted:
         events = restarted.get("/api/events").json()
         assert {e["calendar_name"] for e in events} == {"School"}
+
+
+def test_a_new_version_adds_missing_columns_and_their_indexes(client):
+    # An older database: a column the model has since gained, and an index it lacks.
+    from sqlalchemy import inspect, text
+
+    from app.database import add_missing_columns, engine
+
+    with engine.begin() as conn:
+        conn.execute(text("DROP INDEX ix_events_series_id"))
+        conn.execute(text("ALTER TABLE events DROP COLUMN location"))
+    add_missing_columns()
+    inspector = inspect(engine)
+    assert "location" in {c["name"] for c in inspector.get_columns("events")}
+    assert "ix_events_series_id" in {i["name"] for i in inspector.get_indexes("events")}
+    assert add_event(client, location="D7")["location"] == "D7"

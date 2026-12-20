@@ -142,6 +142,36 @@ def test_changed_rows_update_and_undo_restores_them(client):
     assert [e["id"] for e in all_events(client)] == [old["id"]]
 
 
+def test_a_change_keeps_the_title_when_only_its_case_differs(client):
+    old = add_event(client, title="Lab Report 2", type="deadline", date="2026-11-20", start_time="23:59")
+    text = "2026-11-27 | 23:59 | deadline | ABC123 | lab report 2"
+    shown = preview(client, text)
+    assert shown["rows"][0]["changes"] == [{"field": "date", "before": "2026-11-20", "after": "2026-11-27"}]
+    apply(client, text)
+    moved = client.get(f"/api/events/{old['id']}").json()
+    assert (moved["date"], moved["title"]) == ("2026-11-27", "Lab Report 2")  # only what the preview showed
+
+
+def test_undo_removes_the_courses_the_import_made(client):
+    add_event(client, title="Kept", course="ABC123", date="2026-11-20")
+    text = "2026-11-24 | 13:30-15:20 | class | XYZ789 | Lecture | weekly until 2026-12-08\n"
+    text += "2026-11-25 | 23:59 | deadline | ABC123 | Report"
+    run_id = apply(client, text)["import_id"]
+    assert {c["code"] for c in client.get("/api/courses").json()} == {"ABC123", "XYZ789"}
+    response = client.post(f"/api/imports/{run_id}/undo")
+    assert response.json()["removed"] == 4  # the whole series and the deadline
+    assert [e["title"] for e in all_events(client)] == ["Kept"]
+    # XYZ789 came with the import and goes with it; ABC123 was there before and stays.
+    assert {c["code"] for c in client.get("/api/courses").json()} == {"ABC123"}
+
+
+def test_undo_keeps_a_course_that_has_events_added_since(client):
+    run_id = apply(client, "2026-11-24 | all day | exam | XYZ789 | Final")["import_id"]
+    add_event(client, title="By hand", course="XYZ789", date="2026-11-30")
+    client.post(f"/api/imports/{run_id}/undo")
+    assert {c["code"] for c in client.get("/api/courses").json()} == {"XYZ789"}
+
+
 def test_undo_twice_is_refused(client):
     run_id = apply(client)["import_id"]
     assert client.post(f"/api/imports/{run_id}/undo").status_code == 200

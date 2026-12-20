@@ -75,8 +75,58 @@ def test_public_host_lets_the_connector_paths_through(client, public_host):
         "/.well-known/oauth-protected-resource/mcp",
     ]:
         assert allowed({"path": path, "headers": [(b"host", PUBLIC.encode())]}, PUBLIC), path
-    for path in ["/mcpx", "/oauth/other", "/.well-known/security.txt", "/mcp/../api/events"]:
+    for path in [
+        "/mcpx",
+        "/oauth/other",
+        "/.well-known/security.txt",
+        "/mcp/../api/events",
+        # The page's files resolve "..": none of these may get past the guard.
+        "/.well-known/oauth-x/../../index.html",
+        "/.well-known/oauth-protected-resource/../../js/main.js",
+        "/.well-known/oauth-authorization-server/mcp/../../../css/base.css",
+        "/oauth/token\n",
+        "/mcp\n",
+    ]:
         assert not allowed({"path": path, "headers": [(b"host", PUBLIC.encode())]}, PUBLIC), path
+
+
+def test_public_host_never_serves_the_page_through_dot_segments(client, public_host):
+    # Straight to the app, as uvicorn passes it: test clients would tidy up the "..".
+    import anyio
+
+    from app.main import app
+
+    async def get(path):
+        answer, asked = {}, []
+
+        async def receive():
+            if asked:
+                await anyio.sleep_forever()
+            asked.append(1)
+            return {"type": "http.request", "body": b""}
+
+        async def send(message):
+            if message["type"] == "http.response.start":
+                answer["status"] = message["status"]
+
+        headers = [(b"host", public_host.encode())]
+        scope = {"type": "http", "method": "GET", "path": path, "raw_path": path.encode(), "query_string": b""}
+        await app(
+            {**scope, "headers": headers, "root_path": "", "scheme": "https", "http_version": "1.1"}, receive, send
+        )
+        return answer["status"]
+
+    for path in ["/.well-known/oauth-x/../../index.html", "/.well-known/oauth-protected-resource/../../js/main.js"]:
+        assert anyio.run(get, path) == 404, path
+
+
+def test_home_address_hides_everything_under_the_connector_names(client):
+    from app.mcp.guard import allowed
+
+    home = [(b"host", b"agenda:8000")]
+    for path in ["/mcp", "/mcp/", "/mcp\n", "/mcp/x/y", "/oauth", "/oauth/token/", "/.well-known", "/.well-known/x"]:
+        assert not allowed({"path": path, "headers": home}, PUBLIC), path
+    assert allowed({"path": "/mcpx.html", "headers": home}, PUBLIC)  # only the names themselves
 
 
 @pytest.mark.parametrize("path", ["/", "/upcoming", "/api/events", "/api/health"])
@@ -130,3 +180,4 @@ def test_password_hash_round_trip():
     assert not verify_password("wrong", stored)
     assert not verify_password("anything", "")
     assert not verify_password("anything", "not-a-hash")
+    assert not verify_password("correct horse battery", stored[:-3] + "!!!")  # a damaged hash: no, not a crash

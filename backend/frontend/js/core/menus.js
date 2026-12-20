@@ -1,4 +1,4 @@
-// The top bar's pop-up menus (profile, settings): a button that opens a panel
+// The top bar's pop-up menu (the settings gear): a button that opens a panel
 // under it. One is open at a time; Escape or a click elsewhere closes it.
 
 const menus = []; // { button, panel, onOpen }

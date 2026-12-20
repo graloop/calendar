@@ -97,7 +97,7 @@ _NO_COURSE = {"", "-", "none", "aucun", "aucune", "n/a", "na"}
 _PLACE = re.compile(r"^(?:room|location|place|salle|local|lieu)\s*:?\s+(.+)$", re.I)
 _ISO_DAY = r"\d{4}-\d{1,2}-\d{1,2}"
 _WEEKLY = re.compile(
-    r"\b(?:weekly|every\s+week|chaque\s+semaine|hebdo(?:madaire)?)\s+(?:until|till|through|jusqu'?(?:au|a|à))\b\s*(\S*)",
+    r"\b(?:weekly|every\s+week|chaque\s+semaine|hebdo(?:madaire)?)[\s,]+(?:until|till|through|jusqu['’]?(?:au|a|à))\b\s*(\S*)",
     re.I,
 )
 _EXCEPT = re.compile(
@@ -281,17 +281,22 @@ def parse_time(text: str, event_type: str) -> tuple[dt.time | None, dt.time | No
         value=text.strip(),
     )
     value = re.sub(r"^(?:de|from|at|a|@)\s+", "", value)
-    parts = re.split(r"\s*-\s*|\s+(?:to|a|au|until|jusqu'a)\s+", value)
+    parts = re.split(r"\s*-\s*|\s+(?:to|a|au|until|jusqu['’]a)\s+", value)
     if len(parts) == 2:
         start, end = _clock(parts[0]), _clock(parts[1])
         if start is None or end is None:
             raise unreadable
+        # "1:30-3:20 pm": the pm is for both ends, unless that would put the start after the end.
+        if parts[1].replace(".", "").endswith(("am", "pm")) and not parts[0].replace(".", "").endswith(("am", "pm")):
+            both = _clock(parts[0] + parts[1].replace(".", "")[-2:])
+            if both is not None and both < end:
+                start = both
     elif len(parts) == 1 and (m := _CLOCK_AT_START.match(value)):
         start, end = _clock(m[1]), None
         if start is None:
             raise unreadable
         rest = value[m.end() :].strip(" ,+()")
-        rest = re.sub(r"^(?:for|pendant|duree|duration)\s+", "", rest)
+        rest = re.sub(r"^(?:for|pendant|pour|duree|duration)\s+", "", rest)
         if rest:
             length = _minutes(rest)
             if length is None:
@@ -507,7 +512,7 @@ def parse_text(text: str, today: dt.date) -> ParsedText:
     for number, raw in enumerate(text.splitlines(), start=1):
         line = raw.strip()
         line = re.sub(r"^(?:[-*•+]|\d{1,3}[.)])\s+", "", line)  # bullets and numbered lists
-        line = line.removeprefix("- [ ] ").removeprefix("[ ] ")
+        line = re.sub(r"^\[[ xX]\]\s+", "", line)  # task-list boxes: [ ] and [x]
         if line.startswith("|"):
             line = line[1:]
         if line.endswith("|"):

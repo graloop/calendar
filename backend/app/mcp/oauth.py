@@ -53,7 +53,8 @@ ACCESS_MINUTES = 60
 # Registering needs no login, so only this many clients are kept: the oldest
 # ones without a working token make room (a stranger can't fill the table).
 MAX_CLIENTS = 50
-_CHALLENGE = re.compile(r"[A-Za-z0-9._~-]{43,128}")  # RFC 7636: a base64url SHA-256 is 43 characters
+# RFC 7636, for both the challenge and the verifier: a base64url SHA-256 is 43 characters.
+_CHALLENGE = re.compile(r"[A-Za-z0-9._~-]{43,128}")
 STATE_MAX = 1024
 
 
@@ -107,7 +108,11 @@ async def register(request: Request, db: Session = Depends(get_db)):
     except ValueError:
         body = None
     uris = body.get("redirect_uris") if isinstance(body, dict) else None
-    if not isinstance(uris, list) or not uris or not all(uri in ALLOWED_REDIRECT_URIS for uri in uris):
+    if (
+        not isinstance(uris, list)
+        or not uris
+        or not all(isinstance(uri, str) and uri in ALLOWED_REDIRECT_URIS for uri in uris)
+    ):
         return _oauth_error("invalid_redirect_uri", "Only Claude's own callback addresses can be registered.")
 
     _make_room_for_a_client(db)
@@ -491,8 +496,10 @@ def _redeem_code(db: Session, code: str, client_id: str, redirect_uri: str, code
     if row is None:
         return False
     row.used_at = now()
+    if not _CHALLENGE.fullmatch(code_verifier):  # RFC 7636: 43 to 128 of these characters, nothing dropped
+        return False
     # PKCE: only who started this login knows the verifier behind the challenge.
-    digest = hashlib.sha256(code_verifier.encode("ascii", "ignore")).digest()
+    digest = hashlib.sha256(code_verifier.encode("ascii")).digest()
     challenge = base64.urlsafe_b64encode(digest).rstrip(b"=").decode("ascii")
     if not secrets.compare_digest(challenge, row.code_challenge):
         return False

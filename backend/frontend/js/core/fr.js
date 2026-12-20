@@ -141,6 +141,7 @@ export const FR = {
   "Another calendar already has this name.": "Un autre calendrier a déjà ce nom.",
   "The last calendar can't be removed.": "Le dernier calendrier ne peut pas être retiré.",
   "This calendar still has events or to-dos.": "Ce calendrier a encore des événements ou des tâches.",
+  "Changes come from the Agenda page only.": "Les changements se font seulement depuis la page Agenda.",
   "Give the calendar a name.": "Donnez un nom au calendrier.",
   "A week is given by its Monday.": "Une semaine se donne par son lundi.",
   "An item is listed twice.": "Un élément est en double.",

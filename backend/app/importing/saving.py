@@ -2,7 +2,8 @@
 # checked that these rows are exactly the ones shown in the preview.
 #   save_import(): adds the "new" rows, updates the "changed" ones (keeping their
 #     old values in import_changes), and records it all as one ImportRun.
-#   undo_import(): removes what the import added and puts back what it changed.
+#   undo_import(): removes what the import added (its events, and the courses it
+#     made for them) and puts back what it changed.
 # Neither commits: the router does, so a failure halfway leaves nothing behind.
 
 import datetime as dt
@@ -11,7 +12,8 @@ import uuid
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..models import Event, ImportChange, ImportRun
+from ..database import fold
+from ..models import Course, Event, ImportChange, ImportRun
 from ..routers import courses
 from .matching import PreviewRow
 
@@ -89,7 +91,8 @@ def save_import(
         item.date, item.start_time, item.end_time = e.date, e.start_time, e.end_time
         if e.location is not None:
             item.location = e.location
-        item.title = e.title
+        if fold(item.title) != fold(e.title):  # like the preview: a change of case or accents isn't one
+            item.title = e.title
     db.flush()
     return run
 
@@ -98,9 +101,18 @@ def undo_import(db: Session, run: ImportRun) -> tuple[int, int]:
     """(removed, restored). A changed event goes back to how it was just before
     this import, even if it was edited again since: undo means "as before"."""
     removed = 0
+    courses_left: set[Course] = set()
     for item in db.scalars(select(Event).where(Event.import_id == run.id)).unique():
+        if item.course is not None:
+            courses_left.add(item.course)
         db.delete(item)
         removed += 1
+    db.flush()
+    # A course this import made (no column says so: made no earlier than the import)
+    # goes too once it has no events, so Settings doesn't keep an empty course.
+    for course in courses_left:
+        if course.created_at >= run.created_at and not db.scalar(select(Event.id).where(Event.course_id == course.id)):
+            db.delete(course)
     restored = 0
     changes = db.scalars(select(ImportChange).where(ImportChange.import_id == run.id).order_by(ImportChange.id.desc()))
     for change in changes:

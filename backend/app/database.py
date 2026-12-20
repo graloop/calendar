@@ -59,3 +59,6 @@ def add_missing_columns() -> None:
                     continue
                 col_type = column.type.compile(dialect=engine.dialect)
                 conn.execute(text(f"ALTER TABLE {table.name} ADD COLUMN {column.name} {col_type}"))
+            # ALTER TABLE adds a column but not its index (index=True on the model).
+            for index in table.indexes:
+                index.create(conn, checkfirst=True)

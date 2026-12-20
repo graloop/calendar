@@ -9,6 +9,6 @@
     "format": "cd backend && .venv/bin/ruff check --fix app tests && cd .. && prettier --write \"backend/frontend/js/**/*.js\""
   },
   "devDependencies": {
-    "prettier": "3.6.2"
+    "prettier": "3.10.3"
   }
 }

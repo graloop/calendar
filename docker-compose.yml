@@ -40,7 +40,7 @@ services:
   # public hostname (MCP_HOST), path ^/(mcp|oauth|\.well-known), service
   # http://agenda:8000. Never a hostname for the page (docs/server.md).
   cloudflared:
-    image: cloudflare/cloudflared:2026.10.3
+    image: cloudflare/cloudflared:2026.12.2
     profiles: ["tunnel"]
     restart: unless-stopped
     depends_on:
