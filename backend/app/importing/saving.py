@@ -65,7 +65,14 @@ def save_import(
     db.add(run)
     db.flush()  # Gives the import its id, for the events to point to.
 
-    series_ids: dict[int, str] = {}  # one series per "weekly until" line
+    # One series per "weekly until" line. When some of its weeks are already on the
+    # calendar as a series (the same class, now until later), the new weeks join it,
+    # so that deleting the whole series takes them too.
+    series_ids: dict[int, str] = {}
+    for row in rows:
+        if row.event and row.event.series and row.event_id is not None:
+            if series_id := db.get(Event, row.event_id).series_id:
+                series_ids[row.line] = series_id
     for row in to_add:
         e = row.event
         item = Event(

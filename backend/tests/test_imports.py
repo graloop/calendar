@@ -112,6 +112,20 @@ def test_weekly_lines_share_a_series(client):
     assert len(lectures) == 1 and len(tutorials) == 1 and lectures != tutorials and None not in lectures
 
 
+def test_weeks_added_later_join_the_series(client):
+    # The same class imported again, now until later: "Delete the whole series" takes every week.
+    text = "2026-11-10 | 13:30-15:20 | class | ABC123 | Lecture | weekly until 2026-11-24\n"
+    text += "2026-11-10 | 16:30-17:20 | class | ABC123 | Lecture | weekly until 2026-11-24"
+    apply(client, text)
+    result = apply(client, text.replace("until 2026-11-24", "until 2026-12-08").replace("13:30-15:20", "13:00-15:00"))
+    assert (result["added"], result["changed"], result["skipped"]) == (4, 3, 3)
+    events = all_events(client)
+    client.delete(f"/api/events/{events[0]['id']}?series=1")
+    assert [e["start_time"] for e in all_events(client)] == ["16:30"] * 5  # the other class of the day stays
+    client.post(f"/api/imports/{result['import_id']}/undo")  # still removes only what it added
+    assert [e["date"] for e in all_events(client)] == ["2026-11-10", "2026-11-17", "2026-11-24"]
+
+
 def test_changed_rows_update_and_undo_restores_them(client):
     old = add_event(
         client, title="Lab report 2", type="deadline", date="2026-11-20", start_time="23:59", location="Online"
