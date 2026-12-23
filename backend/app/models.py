@@ -5,7 +5,7 @@
 
 import datetime as dt
 
-from sqlalchemy import JSON, Date, DateTime, ForeignKey, Integer, String, Text, Time
+from sqlalchemy import JSON, Date, DateTime, ForeignKey, Integer, String, Text, Time, delete, event
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .database import Base
@@ -131,8 +131,8 @@ class Todo(Base):
 
 class ImportChange(Base):
     """An event an import changed, with its values from before, so undoing the
-    import can put them back. event_id is a plain number, not a link: the event
-    may have been deleted by hand since, and undo then just skips it."""
+    import can put them back. event_id is a plain number, not a link. It goes away
+    with its event (below)."""
 
     __tablename__ = "import_changes"
 
@@ -140,6 +140,15 @@ class ImportChange(Base):
     import_id: Mapped[int] = mapped_column(ForeignKey("imports.id"), index=True)
     event_id: Mapped[int] = mapped_column(Integer)
     before: Mapped[dict] = mapped_column(JSON)
+
+
+@event.listens_for(Event, "after_delete")
+def _forget_its_changes(_mapper, connection, item: Event) -> None:
+    """SQLite gives a deleted event's id to a later one: a change left behind would
+    make an undo overwrite that other event. Here, so that every way of deleting an
+    event (by hand, its series, course, calendar or import) goes through it."""
+    changes = ImportChange.__table__
+    connection.execute(delete(changes).where(changes.c.event_id == item.id))
 
 
 # --- Claude's connector (app/mcp/) ---

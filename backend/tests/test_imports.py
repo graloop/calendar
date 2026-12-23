@@ -9,7 +9,7 @@ import re
 import pytest
 
 from app.database import SessionLocal
-from app.models import Event, ImportChange
+from app.models import Event, ImportChange, ImportRun
 from app.routers import imports
 from app.routers.imports import apply_import
 from app.schemas import ImportApply
@@ -187,6 +187,78 @@ def test_undo_skips_an_event_deleted_by_hand(client):
     client.delete(f"/api/events/{old['id']}")
     response = client.post(f"/api/imports/{run_id}/undo")
     assert response.status_code == 200 and response.json()["restored"] == 0
+
+
+def test_undo_never_touches_an_event_that_took_a_deleted_ones_id(client):
+    # SQLite gives a deleted event's id to the next one (CAL-3), whatever way it was deleted.
+    work = next(c["id"] for c in client.get("/api/calendars").json() if c["name"] == "Work")
+    weekly = "2026-12-01 | 9:00 | class | ABC123 | Exam | weekly until 2026-12-01"
+
+    def by_hand(exam):
+        client.delete(f"/api/events/{exam['id']}")
+
+    def its_series(exam):
+        client.delete(f"/api/events/{exam['id']}?series=1")
+
+    def its_calendar(exam):
+        client.patch(f"/api/events/{exam['id']}", json={"calendar_id": work})
+        client.delete(f"/api/calendars/{work}?delete_events=true")
+
+    def its_course(exam):
+        course = next(c["id"] for c in client.get("/api/courses").json() if c["code"] == "ABC123")
+        client.delete(f"/api/courses/{course}?delete_events=true")
+
+    def its_import(exam):
+        client.post(f"/api/imports/{exam['import_id']}/undo")
+
+    for delete in (by_hand, its_series, its_calendar, its_course, its_import):
+        apply(client, weekly)
+        [exam] = all_events(client)
+        run_id = apply(client, weekly.replace("9:00", "10:00"))["import_id"]
+        delete(exam)
+        with SessionLocal() as db:
+            assert db.query(ImportChange).count() == 0, delete.__name__
+        other = add_event(client, title="Dentist", type="personal", course=None, date="2026-12-20")
+        assert other["id"] == exam["id"], delete.__name__
+        response = client.post(f"/api/imports/{run_id}/undo")
+        assert response.status_code == 200 and response.json()["restored"] == 0, delete.__name__
+        assert client.get(f"/api/events/{other['id']}").json() == other, delete.__name__
+        client.delete(f"/api/events/{other['id']}")
+
+
+def test_undo_skips_a_reused_id_left_by_an_older_version(client):
+    # A change record from before deleting an event also deleted its changes.
+    old = add_event(client, title="Exam", type="exam", date="2026-12-01", start_time="09:00")
+    run_id = apply(client, "2026-12-02 | 9:00 | exam | ABC123 | Exam")["import_id"]
+    with SessionLocal() as db:
+        db.query(Event).delete()  # straight in the database, so its change stays
+        db.query(ImportRun).update({ImportRun.created_at: dt.datetime(2026, 11, 1, 12, 0)})
+        db.commit()
+        assert db.query(ImportChange).count() == 1
+    other = add_event(client, title="Dentist", type="personal", course=None, date="2026-12-20")
+    assert other["id"] == old["id"]
+    assert client.post(f"/api/imports/{run_id}/undo").json()["restored"] == 0
+    assert client.get(f"/api/events/{other['id']}").json() == other
+
+
+def test_undo_the_newer_import_first(client):
+    # Two imports moved the same deadline (CAL-6): undone out of order, it would end on the middle date.
+    report = add_event(client, title="Report", type="deadline", date="2026-11-20", start_time="23:59")
+    first = apply(client, "2026-11-23 | 23:59 | deadline | ABC123 | Report")["import_id"]
+    unrelated = apply(client, "2026-11-24 | all day | other | - | Something else")["import_id"]
+    second = apply(client, "2026-11-27 | 23:59 | deadline | ABC123 | Report")["import_id"]
+    refused = client.post(f"/api/imports/{first}/undo")
+    assert refused.status_code == 409
+    detail = refused.json()["detail"]
+    assert detail["message"].startswith("A newer import (20") and "Undo that one first" in detail["message"]
+    assert detail["template"].format(**detail["params"]) == detail["message"]
+    assert client.get(f"/api/events/{report['id']}").json()["date"] == "2026-11-27"
+    assert client.get("/api/imports").json()[-1]["undone_at"] is None
+    # Another event's import can be undone in any order.
+    assert client.post(f"/api/imports/{unrelated}/undo").status_code == 200
+    assert client.post(f"/api/imports/{second}/undo").status_code == 200
+    assert client.post(f"/api/imports/{first}/undo").status_code == 200
+    assert client.get(f"/api/events/{report['id']}").json()["date"] == "2026-11-20"
 
 
 def test_imports_are_listed_newest_first(client):

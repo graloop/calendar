@@ -3,7 +3,8 @@
 #   save_import(): adds the "new" rows, updates the "changed" ones (keeping their
 #     old values in import_changes), and records it all as one ImportRun.
 #   undo_import(): removes what the import added (its events, and the courses it
-#     made for them) and puts back what it changed.
+#     made for them) and puts back what it changed. Refused (NewerImport) while a
+#     newer import that changed the same event isn't undone.
 # Neither commits: the router does, so a failure halfway leaves nothing behind.
 
 import datetime as dt
@@ -97,9 +98,46 @@ def save_import(
     return run
 
 
+class NewerImport(Exception):
+    """A newer import changed one of the same events: `run` is the one to undo first."""
+
+    def __init__(self, run: ImportRun):
+        self.run = run
+        super().__init__(f"Import #{run.id} changed the same event since.")
+
+
+def _changes(db: Session, run: ImportRun) -> list[tuple[ImportChange, Event]]:
+    """What this import changed on the events still there, last change first. An event
+    made after the import isn't the one it changed: it got the id of a deleted one
+    (from before deleting an event also deleted its changes, see models.py)."""
+    query = (
+        select(ImportChange, Event)
+        .join(Event, Event.id == ImportChange.event_id)
+        .where(ImportChange.import_id == run.id, Event.created_at <= run.created_at)
+        .order_by(ImportChange.id.desc())
+    )
+    return [(change, item) for change, item in db.execute(query).unique()]
+
+
 def undo_import(db: Session, run: ImportRun) -> tuple[int, int]:
     """(removed, restored). A changed event goes back to how it was just before
-    this import, even if it was edited again since: undo means "as before"."""
+    this import, even if it was edited by hand since: undo means "as before".
+    Raises NewerImport, before touching anything, when a newer import changed the
+    same event: its own undo would later bring back what this one had set."""
+    changes = _changes(db, run)
+    newer = db.scalar(
+        select(ImportRun)
+        .join(ImportChange, ImportChange.import_id == ImportRun.id)
+        .where(
+            ImportChange.event_id.in_([item.id for _, item in changes]),
+            ImportRun.id > run.id,
+            ImportRun.undone_at.is_(None),
+        )
+        .order_by(ImportRun.id.desc())
+        .limit(1)
+    )
+    if newer is not None:
+        raise NewerImport(newer)
     removed = 0
     courses_left: set[Course] = set()
     for item in db.scalars(select(Event).where(Event.import_id == run.id)).unique():
@@ -113,12 +151,7 @@ def undo_import(db: Session, run: ImportRun) -> tuple[int, int]:
     for course in courses_left:
         if course.created_at >= run.created_at and not db.scalar(select(Event.id).where(Event.course_id == course.id)):
             db.delete(course)
-    restored = 0
-    changes = db.scalars(select(ImportChange).where(ImportChange.import_id == run.id).order_by(ImportChange.id.desc()))
-    for change in changes:
-        item = db.get(Event, change.event_id)
-        if item is not None:  # deleted by hand since: nothing to put back
-            _restore(item, change.before)
-            restored += 1
+    for change, item in changes:
+        _restore(item, change.before)
     run.undone_at = dt.datetime.now().replace(microsecond=0)
-    return removed, restored
+    return removed, len(changes)

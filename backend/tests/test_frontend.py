@@ -79,6 +79,12 @@ def test_every_server_message_has_french():
     assert not missing
 
 
+def test_the_undo_refusal_has_french():
+    from app.routers.imports import UNDO_NEWER_FIRST
+
+    assert french_has(UNDO_NEWER_FIRST)
+
+
 def test_every_import_line_message_has_french():
     # The preview shows these next to a line, translated by their template.
     source = "\n".join(p.read_text(encoding="utf-8") for p in (ROOT / "app/importing").glob("*.py"))

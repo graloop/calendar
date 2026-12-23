@@ -226,6 +226,8 @@ export const FR = {
   "Import not found.": "Importation introuvable.",
   "The calendar changed since the preview. Press Preview again.":
     "Le calendrier a changé depuis l'aperçu. Appuyez de nouveau sur Aperçu.",
+  "A newer import ({date}) changed the same event. Undo that one first, then this one.":
+    "Une importation plus récente ({date}) a changé le même événement. Annulez-la d'abord, puis celle-ci.",
   "This import was already undone.": "Cette importation a déjà été annulée.",
   "'{value}' isn't a date I can read. Write it like Tue Nov 24 or 2026-11-24.":
     "« {value} » n'est pas une date que je sais lire. Écrivez-la comme Tue Nov 24 ou 2026-11-24.",

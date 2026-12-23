@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from ..database import get_db
 from ..importing.preview import StalePreview, apply_preview, build_preview
-from ..importing.saving import undo_import
+from ..importing.saving import NewerImport, undo_import
 from ..models import AppState, ImportRun
 from ..schemas import ImportApply, ImportDraft, ImportOut, ImportRequest
 
@@ -78,6 +78,10 @@ def list_imports(db: Session = Depends(get_db)):
     return db.scalars(select(ImportRun).order_by(ImportRun.created_at.desc(), ImportRun.id.desc())).all()
 
 
+# The page shows it in its language, with {date} filled in (js/core/api.js).
+UNDO_NEWER_FIRST = "A newer import ({date}) changed the same event. Undo that one first, then this one."
+
+
 @router.post("/imports/{import_id}/undo")
 def undo(import_id: int, db: Session = Depends(get_db)):
     """{import, removed, restored}."""
@@ -86,6 +90,11 @@ def undo(import_id: int, db: Session = Depends(get_db)):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Import not found.")
     if run.undone_at is not None:
         raise HTTPException(status.HTTP_409_CONFLICT, "This import was already undone.")
-    removed, restored = undo_import(db, run)
+    try:
+        removed, restored = undo_import(db, run)
+    except NewerImport as newer:
+        params = {"date": f"{newer.run.created_at:%Y-%m-%d %H:%M}"}
+        detail = {"message": UNDO_NEWER_FIRST.format(**params), "template": UNDO_NEWER_FIRST, "params": params}
+        raise HTTPException(status.HTTP_409_CONFLICT, detail) from None
     db.commit()
     return {"import": ImportOut.model_validate(run), "removed": removed, "restored": restored}

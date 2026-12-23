@@ -227,6 +227,18 @@ def test_undo_import_puts_a_changed_event_back(client, tool):
     assert tool("undo_import", import_id=999).startswith("No import #999.")
 
 
+def test_undo_import_asks_for_the_newer_one_first(client, tool):
+    report = add_event(client, title="Report", type="deadline", date="2026-11-20", start_time="23:59")
+    for day in ("2026-11-23", "2026-11-27"):
+        line = f"{day} | 23:59 | deadline | ABC123 | Report"
+        tool("apply_import", preview_id=_preview_id(tool("preview_import", lines=line)))
+    answer = tool("undo_import", import_id=1)
+    assert answer == (
+        "Nothing was undone: import #2 is newer and changed the same event. Undo #2 first if the user agrees, then #1."
+    )
+    assert client.get(f"/api/events/{report['id']}").json()["date"] == "2026-11-27"
+
+
 # --- Small direct changes ---
 
 

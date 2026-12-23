@@ -61,6 +61,8 @@ async function send(path, options) {
         detail = t("The server didn't answer (error {status}). Try again in a minute.", { status: res.status });
     }
     if (!detail) detail = t("Error {status}", { status: res.status });
+    // A message with values in it: translated by its template, like the import's line messages.
+    if (detail.template) detail = t(detail.template, detail.params);
     // A field the server refused: its message, without pydantic's "Value error, " in front.
     if (typeof detail !== "string") detail = detail.map((d) => d.msg.replace(/^Value error, /, "")).join("; ");
     const error = new Error(t(detail));

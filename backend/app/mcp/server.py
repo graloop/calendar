@@ -30,6 +30,7 @@ from starlette.types import Receive, Scope, Send
 
 from ..database import SessionLocal
 from ..importing.preview import StalePreview, apply_preview, build_preview
+from ..importing.saving import NewerImport
 from ..importing.saving import undo_import as undo_run
 from ..models import AppState, Calendar, Course, Event, ImportRun, Todo
 from ..routers import calendars, events, todos
@@ -384,7 +385,8 @@ def build_server() -> FastMCP:
     @server.tool(annotations=WRITE)
     async def undo_import(import_id: int) -> str:
         """Take back one import, like the page's Undo this import: removes the events it added and puts the
-        events it changed back as they were. list_imports shows the ids."""
+        events it changed back as they were. Refused while a newer import that changed the same event isn't
+        undone. list_imports shows the ids."""
 
         def work(db: Session) -> str:
             run = db.get(ImportRun, import_id)
@@ -392,7 +394,13 @@ def build_server() -> FastMCP:
                 raise ToolProblem(f"No import #{import_id}. list_imports shows them.")
             if run.undone_at is not None:
                 raise ToolProblem(f"Import #{import_id} was already undone on {run.undone_at:%Y-%m-%d %H:%M}.")
-            removed, restored = undo_run(db, run)
+            try:
+                removed, restored = undo_run(db, run)
+            except NewerImport as newer:
+                raise ToolProblem(
+                    f"Nothing was undone: import #{newer.run.id} is newer and changed the same event. "
+                    f"Undo #{newer.run.id} first if the user agrees, then #{import_id}."
+                ) from None
             db.commit()
             return f"Import #{import_id} undone: removed {removed} event(s), put back {restored} as they were."
 
