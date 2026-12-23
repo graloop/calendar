@@ -267,6 +267,8 @@ export const FR = {
     "Les détails dépassent 5000 caractères. Gardez seulement l'essentiel.",
   "except {date} only works with weekly until on the same line.":
     "except {date} ne marche qu'avec weekly until sur la même ligne.",
+  "'{value}' isn't a week I can skip. Write each one like except 2026-10-13 (year-month-day), or use other words if it's only a detail.":
+    "« {value} » n'est pas une semaine que je peux sauter. Écrivez chacune comme except 2026-10-13 (année-mois-jour), ou dites-le autrement si c'est seulement un détail.",
   "weekly until {until} is before the first date ({date}). Check both dates.":
     "weekly until {until} est avant la première date ({date}). Vérifiez les deux dates.",
   "except {date} isn't one of this series' days (every {weekday} from {first} to {until}). Check the date.":

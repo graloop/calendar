@@ -401,3 +401,35 @@ def test_series_mistakes_are_errors():
 def test_except_in_plain_words_is_just_details():
     e = only_event("2026-11-24 | 23:59 | deadline | ABC123 | TP | everything except the appendix")
     assert e.details == "everything except the appendix"
+
+
+def test_an_except_that_cant_be_read_is_an_error():
+    # Ignored, the class would show up in reading week.
+    weekly = "2026-09-08 | 13:30-15:20 | class | ABC123 | Lecture | weekly until 2026-12-08"
+    for details, said in {
+        " except Oct 13": "except Oct 13",
+        "; sauf le 13 octobre; bring the book": "sauf le 13 octobre",
+        " except reading week": "except reading week",
+        " except: 2026-10-13": "except: 2026-10-13",
+        " except 2026-10-13, Oct 20": "Oct 20",
+        " except 2026-10-13 and the 20th": "and the 20th",
+        " except 2026-10-13 to 2026-10-20": "to 2026-10-20",
+        " except 2026-10-13 and the week of 2026-10-20": "and the week of 2026-10-20",
+        " except 2026-10-13 except Oct 20": "except Oct 20",
+    }.items():
+        problem = only_problem(weekly + details)
+        assert problem.message.startswith(f"'{said}' isn't a week I can skip."), (details, problem.message)
+    # What follows a date that was read can be an ordinary detail.
+    for details in (" except 2026-10-13, may change", " except 2026-10-13. 2 parts", " except 2026-10-13; 2 parts"):
+        assert len(events(weekly + details)) == 13, details
+
+
+def test_the_place_with_or_without_a_colon():
+    line = "2026-11-24 | 23:59 | deadline | ABC123 | TP | "
+    for details in ("room:D7-2018", "Room: D7-2018", "salle D7-2018", "place D7-2018", "lieu:D7-2018"):
+        e = only_event(line + details)
+        assert (e.location, e.details) == ("D7-2018", None), details
+    assert only_event(line + "location: Main hall").location == "Main hall"
+    for details in ("Place your report in the box", "Place 2 copies in the box", "Location to be announced"):
+        e = only_event(line + details)
+        assert (e.location, e.details) == (None, details)

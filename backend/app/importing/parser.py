@@ -93,8 +93,13 @@ _TYPES = {word: key for key, words in _TYPE_WORDS.items() for word in words}
 
 _ALL_DAY = {"", "-", "all day", "allday", "all-day", "toute la journee", "journee", "jour entier"}
 _NO_COURSE = {"", "-", "none", "aucun", "aucune", "n/a", "na"}
-# A details part that gives the place: "room: D7-2018", "salle D7-2018".
-_PLACE = re.compile(r"^(?:room|location|place|salle|local|lieu)\s*:?\s+(.+)$", re.I)
+# A details part that gives the place: "room: D7-2018", "room:D7-2018", "salle D7-2018".
+# "Place", "location" and "lieu" also start ordinary sentences ("Place your report in the
+# box"), so without the colon they only count before a single word with a number in it.
+_PLACE = re.compile(
+    r"^(?:(?:room|location|place|salle|local|lieu)\s*:\s*(.+)|(?:room|salle|local)\s+(.+)|(?:location|place|lieu)\s+(\S*\d\S*))$",
+    re.I,
+)
 _ISO_DAY = r"\d{4}-\d{1,2}-\d{1,2}"
 _WEEKLY = re.compile(
     r"\b(?:weekly|every\s+week|chaque\s+semaine|hebdo(?:madaire)?)[\s,]+(?:until|till|through|jusqu['’]?(?:au|a|à))\b\s*(\S*)",
@@ -104,6 +109,10 @@ _EXCEPT = re.compile(
     rf"\b(?:except|sauf|skip|but\s+not)\s+({_ISO_DAY}(?:\s*(?:,|and|et|&)\s*{_ISO_DAY})*)",
     re.I,
 )
+# An except that _EXCEPT couldn't read, up to the next ";".
+_EXCEPT_UNREAD = re.compile(r"\b(?:except|sauf|skip|but\s+not)\b[^;]*", re.I)
+# Words that can join two dates: "2026-10-13 and Oct 20", "2026-10-13 to 2026-10-17".
+_DATE_JOINERS = {"and", "et", "&", "or", "ou", "to", "au", "a", "through", "-", "/"}
 
 
 class LineError(Exception):
@@ -385,6 +394,29 @@ class _Repeat:
     excepted: list[dt.date] = field(default_factory=list)
 
 
+def _check_every_except_was_read(value: str) -> None:
+    """On a weekly line, a week to skip that can't be read is an error. Left in the
+    details, nobody would notice, and the class would be there in reading week."""
+
+    def unreadable(written: str) -> LineError:
+        return LineError(
+            "'{value}' isn't a week I can skip. Write each one like except 2026-10-13 (year-month-day), or use other words if it's only a detail.",
+            value=written.strip(" .,"),
+        )
+
+    if m := _EXCEPT_UNREAD.search(_EXCEPT.sub(";", value)):
+        raise unreadable(m[0])
+    # What follows each list of dates (split() gives the lists themselves too): "..., Oct 20".
+    for after in _EXCEPT.split(value)[2::2]:
+        after = after.split(";")[0]
+        words = fold(after).replace(",", " ").split()
+        while words and (words[0] in _DATE_JOINERS | _DATE_FILLERS or words[0].rstrip(".") in _WEEKDAYS):
+            words.pop(0)
+        month_first = len(words) > 1 and words[0].rstrip(".") in _MONTHS and words[1][0].isdigit()
+        if month_first or (words and words[0][0].isdigit()) or re.search(_ISO_DAY, after):
+            raise unreadable(after)
+
+
 def parse_details(text: str, today: dt.date) -> tuple[str | None, str | None, _Repeat]:
     """(details, location, repeat): "weekly until", "except" and "room:" are taken
     out of the free text, and what's left is the details."""
@@ -398,6 +430,7 @@ def parse_details(text: str, today: dt.date) -> tuple[str | None, str | None, _R
         repeat.until = _real_date(year, month, number, written)
         check_not_too_far(repeat.until, today)
         value = value[: m.start()] + " " + value[m.end() :]
+        _check_every_except_was_read(value)
     for m in _EXCEPT.finditer(value):
         for written in re.findall(_ISO_DAY, m[1]):
             year, month, number = (int(part) for part in written.split("-"))
@@ -407,7 +440,7 @@ def parse_details(text: str, today: dt.date) -> tuple[str | None, str | None, _R
     kept = []
     for part in re.split(r"\s*;\s*", value):
         if (m := _PLACE.match(part.strip())) and location is None:
-            location = m[1].strip(" .,")[:200] or None
+            location = m[m.lastindex].strip(" .,")[:200] or None
         elif part.strip(" ,.;"):
             kept.append(part.strip(" ,;"))
     details = "; ".join(kept) or None
