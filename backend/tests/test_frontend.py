@@ -132,6 +132,11 @@ def test_whatever_adds_or_removes_events_reloads_the_calendars_counts():
         assert "Promise.all([loadCourses(), loadCalendars()]); //" in source, name
 
 
+def test_the_page_is_drawn_again_when_it_comes_back_on_a_new_day():
+    main = (FRONTEND / "js/main.js").read_text(encoding="utf-8")
+    assert 'addEventListener("visibilitychange", redrawOnANewDay)' in main
+
+
 def test_scripts_never_build_html_from_strings():
     # An event's text may come from an email or Moodle: it must only ever go in as text.
     assert "innerHTML" not in JS_SOURCE

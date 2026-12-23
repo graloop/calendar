@@ -7,12 +7,13 @@
 //   /event/5, /event/new    one event, or a new one (?date=2026-11-24)
 //   /import                 the import box, its preview and Add to calendar
 
+import { forgetAnswers } from "./core/api.js";
 import { loadCalendars } from "./core/calendars.js";
 import { loadCourses } from "./core/courses.js";
 import { isValidDay, monthOf, todayISO } from "./core/dates.js";
 import { translatePage } from "./core/i18n.js";
 import "./core/theme.js";
-import { setRouteHandler, start } from "./core/router.js";
+import { route, setRouteHandler, start } from "./core/router.js";
 import { hideStatus, showStatus } from "./core/ui.js";
 import "./views/calendar-tabs.js";
 import { setReturnTo, showEvent } from "./views/event.js";
@@ -41,8 +42,11 @@ function show(path) {
   return showUpcoming();
 }
 
+let drawnOn = todayISO(); // the day the screen was last drawn
+
 async function handleRoute() {
   const path = location.pathname;
+  drawnOn = todayISO();
   // The event screen goes back to the calendar screen it was opened from.
   if (!path.startsWith("/event/")) setReturnTo(path + location.search);
   // Each screen starts without the last one's message. ("Saved..." is shown
@@ -56,6 +60,16 @@ async function handleRoute() {
 }
 
 setRouteHandler(handleRoute);
+
+// Left open overnight (the phone's home screen app, a laptop asleep): back on it the
+// next day, "Today" has moved. Only on a new day, so nothing being typed is lost otherwise.
+function redrawOnANewDay() {
+  if (document.hidden || drawnOn === todayISO()) return;
+  forgetAnswers();
+  route();
+}
+document.addEventListener("visibilitychange", redrawOnANewDay);
+window.addEventListener("focus", redrawOnANewDay);
 
 try {
   await Promise.all([loadCourses(), loadCalendars()]);
