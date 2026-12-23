@@ -101,8 +101,12 @@ stays home-network only. What that means for safety is in [safety.md](safety.md#
    ```
 
    Type a long password twice (at least 12 characters; nothing shows while typing). It prints
-   one line starting with `scrypt$`: that's the hash, not the password. Keep the password in your
+   one line starting with `scrypt:`: that's the hash, not the password. Keep the password in your
    password manager; you type it once in claude.ai.
+
+   A hash made by an older version starts with `scrypt$` and still works. But Docker Compose
+   removes its `$` signs when it's in a `.env` file: put it between single quotes there, or make
+   a new one (which signs Claude out once).
 2. **Make the tunnel.** Cloudflare Zero Trust → **Networks** → **Tunnels** → **Create a tunnel**
    → **Cloudflared**, name it `agenda`. Copy the token it shows (the long text after
    `--token`). Don't install anything: the stack runs cloudflared.
@@ -115,7 +119,7 @@ stays home-network only. What that means for safety is in [safety.md](safety.md#
 5. **Stack variables in Portainer** (Stacks → `agenda` → Editor → Environment variables):
    - `MCP_ENABLED` = `true`
    - `MCP_HOST` = `agenda-mcp.graloop.com`
-   - `MCP_PASSWORD_HASH` = the `scrypt$...` line from step 1
+   - `MCP_PASSWORD_HASH` = the `scrypt:...` line from step 1
    - `CLOUDFLARE_TUNNEL_TOKEN` = the token from step 2
    - `COMPOSE_PROFILES` = `tunnel` (starts the cloudflared container)
 

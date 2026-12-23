@@ -1,6 +1,7 @@
-# The connector's password, as a salted scrypt hash ("scrypt$N$r$p$salt$digest"),
-# never stored in clear. Copied from the training app's security.py so both apps
-# read the same format. Standard library only, no extra dependency.
+# The connector's password, as a salted scrypt hash ("scrypt:N:r:p:salt:digest"),
+# never stored in clear. Separated by ":" and not "$", which Docker Compose reads
+# as the start of a variable in .env and removes. Hashes made before that, with
+# "$" (the training app's format), still work. Standard library only.
 
 import base64
 import hashlib
@@ -19,7 +20,26 @@ def hash_password(password: str) -> str:
     raised later without breaking existing passwords."""
     salt = secrets.token_bytes(16)
     digest = hashlib.scrypt(password.encode("utf-8"), salt=salt, n=_SCRYPT_N, r=_SCRYPT_R, p=_SCRYPT_P, dklen=32)
-    return f"scrypt${_SCRYPT_N}${_SCRYPT_R}${_SCRYPT_P}${_b64(salt)}${_b64(digest)}"
+    return f"scrypt:{_SCRYPT_N}:{_SCRYPT_R}:{_SCRYPT_P}:{_b64(salt)}:{_b64(digest)}"
+
+
+def _read(stored: str) -> tuple[int, int, int, bytes, bytes]:
+    """(n, r, p, salt, digest) of a hash in either format. ValueError when it's
+    damaged: a part missing, cut short or not what it should be."""
+    scheme, n, r, p, salt, digest = stored.split("$" if "$" in stored else ":")
+    salt, digest = base64.b64decode(salt, validate=True), base64.b64decode(digest, validate=True)
+    if scheme != "scrypt" or len(salt) != 16 or len(digest) != 32:
+        raise ValueError
+    return int(n), int(r), int(p), salt, digest
+
+
+def is_complete_hash(stored: str) -> bool:
+    """Whether this is a whole hash from hashpw, one that a password can match."""
+    try:
+        n, r, p, _, _ = _read(stored)
+    except ValueError:
+        return False
+    return n > 1 and n & (n - 1) == 0 and r > 0 and p > 0  # what scrypt accepts
 
 
 # Checked against when no hash is set, so the answer takes the same time either way.
@@ -34,13 +54,8 @@ def verify_password(password: str, stored: str | None) -> bool:
     else:
         ok = True
     try:
-        scheme, n, r, p, salt, digest = stored.split("$")
-        if scheme != "scrypt":
-            return False
-        candidate = hashlib.scrypt(
-            password.encode("utf-8"), salt=base64.b64decode(salt), n=int(n), r=int(r), p=int(p), dklen=32
-        )
-        expected = base64.b64decode(digest)  # inside the try: a damaged hash is a "no", not a crash
-    except (ValueError, TypeError):
+        n, r, p, salt, expected = _read(stored)
+        candidate = hashlib.scrypt(password.encode("utf-8"), salt=salt, n=n, r=r, p=p, dklen=32)
+    except (ValueError, TypeError):  # a damaged hash is a "no", not a crash
         return False
     return hmac.compare_digest(candidate, expected) and ok

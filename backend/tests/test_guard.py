@@ -161,6 +161,34 @@ def test_settings_say_what_is_missing():
     assert Settings(mcp_enabled=True, mcp_host=PUBLIC, mcp_password_hash=hash_password("x")).mcp_problem() is None
 
 
+def test_a_hash_from_before_with_dollar_signs_still_works():
+    old = hash_password("correct horse battery").replace(":", "$")
+    assert verify_password("correct horse battery", old)
+    assert not verify_password("wrong", old)
+    assert Settings(mcp_enabled=True, mcp_host=PUBLIC, mcp_password_hash=old).mcp_problem() is None
+
+
+def test_a_damaged_hash_is_said_at_startup():
+    # What Docker Compose leaves of "scrypt$16384$8$1$salt$digest" in .env, then parts cut off by hand.
+    new = hash_password("x")
+    old = new.replace(":", "$")
+    salt, digest = new.split(":")[4:]
+    for damaged in (
+        "scrypt",
+        "scrypt$",
+        f"scrypt+{digest}",
+        old[:-4],
+        new[:-4],
+        new.rsplit(":", 1)[0],
+        new.replace(salt, ""),
+        new.replace(":16384:", "::"),
+        new.replace(":16384:", ":16383:"),
+    ):
+        problem = Settings(mcp_enabled=True, mcp_host=PUBLIC, mcp_password_hash=damaged).mcp_problem()
+        assert problem and "MCP_PASSWORD_HASH is damaged" in problem and "app.mcp.hashpw" in problem, damaged
+        assert not verify_password("x", damaged)
+
+
 def test_a_wrong_setting_does_not_crash_the_app(settings_changed, caplog):
     from fastapi.testclient import TestClient
 
@@ -175,7 +203,8 @@ def test_a_wrong_setting_does_not_crash_the_app(settings_changed, caplog):
 
 def test_password_hash_round_trip():
     stored = hash_password("correct horse battery")
-    assert stored.startswith("scrypt$16384$8$1$")
+    assert stored.startswith("scrypt:16384:8:1:")
+    assert "$" not in stored and " " not in stored  # goes through Docker Compose's .env as it is
     assert verify_password("correct horse battery", stored)
     assert not verify_password("wrong", stored)
     assert not verify_password("anything", "")
