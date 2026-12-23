@@ -184,3 +184,20 @@ def test_another_website_can_not_change_the_calendar(client):
     # Reading, and the page's own requests, are fine.
     assert client.get(f"/api/events/{event['id']}", headers=other_site).status_code == 200
     assert client.delete(f"/api/events/{event['id']}", headers={"sec-fetch-site": "same-origin"}).status_code == 204
+
+
+def test_over_plain_http_another_website_is_told_by_its_origin(client):
+    # On the home network's http, browsers send no sec-fetch-site, only the Origin (CAL-5).
+    event = add_event(client)
+    home = {"host": "192.168.1.50:8030"}
+    # Another website, another app on the same server, or a page that hides its address.
+    for origin in ("http://evil.example.net", "http://192.168.1.50:9000", "http://192.168.1.50", "null"):
+        for path in (f"/api/events/{event['id']}", "/api/imports/1/undo"):
+            method = "DELETE" if "events" in path else "POST"
+            response = client.request(method, path, headers={**home, "origin": origin})
+            assert response.status_code == 403, (origin, path)
+    # The page itself (also through Tailscale's https name), and a script, which sends no Origin.
+    for origin, host in (("http://192.168.1.50:8030", "192.168.1.50:8030"), ("https://box.ts.net", "Box.ts.net")):
+        response = client.patch(f"/api/events/{event['id']}", json={}, headers={"host": host, "origin": origin})
+        assert response.status_code == 200, origin
+    assert client.delete(f"/api/events/{event['id']}", headers=home).status_code == 204

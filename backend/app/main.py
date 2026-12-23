@@ -62,9 +62,16 @@ app.add_middleware(PublicHostGuard)
 
 def same_site_only(request: Request) -> None:
     """The page has no login, so another website open in the browser must not be
-    able to change the calendar from behind it. Browsers mark such requests
-    "cross-site"; a plain form POST to /api/imports/5/undo would otherwise work."""
-    if request.method not in ("GET", "HEAD") and request.headers.get("sec-fetch-site") == "cross-site":
+    able to change the calendar from behind it: a plain form POST to
+    /api/imports/5/undo would otherwise work. Browsers mark such requests
+    "cross-site", but only over https or on localhost. Over the home network's
+    http, the Origin they send says which site it is: it must be this one.
+    (No Origin at all isn't a browser's POST: curl, a script.)"""
+    if request.method in ("GET", "HEAD"):
+        return
+    origin = request.headers.get("origin")  # "http://192.168.1.50:8030", or "null" when hidden
+    foreign = origin is not None and origin.split("://")[-1].lower() != request.headers.get("host", "").lower()
+    if foreign or request.headers.get("sec-fetch-site") == "cross-site":
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Changes come from the Agenda page only.")
 
 
