@@ -14,6 +14,7 @@ import { el, hideStatus, showStatus, showView, twoClickButton } from "../core/ui
 const form = document.getElementById("event-form");
 const status = document.getElementById("event-status");
 const field = (name) => document.getElementById(`field-${name}`);
+const saveBtn = form.querySelector('button[type="submit"]');
 const deleteBtn = document.getElementById("event-delete");
 const deleteSeriesBtn = document.getElementById("event-delete-series");
 
@@ -129,6 +130,7 @@ form.addEventListener("submit", async (e) => {
     source_link: field("source").value,
     calendar_id: Number(field("calendar").value) || null,
   };
+  saveBtn.disabled = true; // Until it's answered: a double click would save a new event twice.
   try {
     const saved = current
       ? await api(`/api/events/${current.id}`, json("PATCH", body))
@@ -141,5 +143,7 @@ form.addEventListener("submit", async (e) => {
     );
   } catch (err) {
     showStatus(status, err.message, true);
+  } finally {
+    saveBtn.disabled = false;
   }
 });

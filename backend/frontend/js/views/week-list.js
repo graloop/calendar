@@ -228,12 +228,8 @@ function addForm(container, showCalendar) {
     fillCalendarSelect(select, defaultCalendarId());
     fields.push(el("label", { for: select.id }, t("Calendar")), select);
   }
-  const form = el(
-    "form",
-    { class: "week-add", "aria-label": t("Add to this week's list") },
-    ...fields,
-    el("button", { type: "submit" }, t("Add")),
-  );
+  const add = el("button", { type: "submit" }, t("Add"));
+  const form = el("form", { class: "week-add", "aria-label": t("Add to this week's list") }, ...fields, add);
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
     if (!input.value.trim()) return input.focus();
@@ -242,9 +238,11 @@ function addForm(container, showCalendar) {
       calendar_id: select ? Number(select.value) : defaultCalendarId(),
       text: input.value,
     };
+    add.disabled = true; // Until it's answered: a double click would add it twice.
     try {
       await api("/api/todos", json("POST", body));
     } catch (err) {
+      add.disabled = false;
       // Not redrawn, so what was typed is still there to fix.
       return showStatus(container.querySelector(".week-list-status"), err.message, true);
     }

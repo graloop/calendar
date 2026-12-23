@@ -17,7 +17,7 @@ import {
 } from "../core/dates.js";
 import { byDay } from "../core/events.js";
 import { t } from "../core/i18n.js";
-import { screenNumber } from "../core/router.js";
+import { route, screenNumber } from "../core/router.js";
 import { el, hideStatus, showStatus, showView } from "../core/ui.js";
 import { dayCell } from "./week.js";
 
@@ -68,15 +68,21 @@ export async function showMonth(month) {
       const nextWeek = (weeks[addDays(monday, 7)] ?? []).filter((item) => !item.done);
       // Only this week and later can bring things up: not back into a week that's over.
       const canBring = iso >= today ? nextWeek.length : 0;
-      cells.push(todoCell(month, monday, weeks[monday] ?? [], canBring));
+      cells.push(todoCell(monday, weeks[monday] ?? [], canBring));
     }
   }
   grid.replaceChildren(...cells);
 }
 
+// After a change here: drawn again, so the counts and "bring up" stay right. Not when
+// another screen was opened while the server answered: that would pull me back.
+function redraw() {
+  if (document.body.dataset.view === "month-view") route();
+}
+
 // One week's to-do box: a tick box per item, a link to the full list in Week,
 // and "Bring up next week's" when the following week has things not done.
-function todoCell(month, monday, items, nextCount) {
+function todoCell(monday, items, nextCount) {
   const when = formatDay(monday, { year: true });
   const rows = items.map((item) => {
     const box = el("input", { type: "checkbox", "aria-label": t("Done: {text}", { text: item.text }) });
@@ -88,7 +94,7 @@ function todoCell(month, monday, items, nextCount) {
         box.checked = !box.checked;
         return showStatus(status, err.message, true);
       }
-      showMonth(month); // Redraw, so the counts and "bring up" stay right.
+      redraw();
     });
     return el(
       "li",
@@ -124,7 +130,7 @@ function todoCell(month, monday, items, nextCount) {
       } catch (err) {
         return showStatus(status, err.message, true);
       }
-      showMonth(month);
+      redraw();
     });
     parts.push(bring);
   }
