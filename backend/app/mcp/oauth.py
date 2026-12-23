@@ -30,7 +30,7 @@ from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
 from ..config import get_settings
@@ -457,7 +457,9 @@ def token(
         old = live_token(db, refresh_token, "refresh")
         if old is None or old.client_id != client_id:
             return _oauth_error("invalid_grant", "The connection has expired. Connect again.")
-        old.revoked_at = now()  # each refresh token works once
+        # Each refresh token works once: only the request that marks it wins, even two at the same moment.
+        if not _mark_once(db, McpToken, old.id, "revoked_at"):
+            return _oauth_error("invalid_grant", "The connection has expired. Connect again.")
     else:
         return _oauth_error("unsupported_grant_type", "Use authorization_code or refresh_token.")
 
@@ -493,9 +495,8 @@ def _redeem_code(db: Session, code: str, client_id: str, redirect_uri: str, code
             McpAuthCode.expires_at > now(),
         )
     )
-    if row is None:
+    if row is None or not _mark_once(db, McpAuthCode, row.id, "used_at"):
         return False
-    row.used_at = now()
     if not _CHALLENGE.fullmatch(code_verifier):  # RFC 7636: 43 to 128 of these characters, nothing dropped
         return False
     # PKCE: only who started this login knows the verifier behind the challenge.
@@ -506,6 +507,12 @@ def _redeem_code(db: Session, code: str, client_id: str, redirect_uri: str, code
     if row.client_id != client_id or row.redirect_uri != redirect_uri:
         return False
     return row.password_mark == password_mark()  # the password changed since the login
+
+
+def _mark_once(db: Session, model, row_id: int, column: str) -> bool:
+    """Sets `column` to now only if it's still empty; whether this call is the one that did it."""
+    empty = getattr(model, column).is_(None)
+    return db.execute(update(model).where(model.id == row_id, empty).values({column: now()})).rowcount == 1
 
 
 def _forget_expired(db: Session) -> None:

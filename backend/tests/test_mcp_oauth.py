@@ -1,6 +1,8 @@
 # The connector's login (app/mcp/oauth.py and auth.py): the whole PKCE flow,
 # and each way it must refuse. Everything goes through the public hostname.
 
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import parse_qs, urlparse
 
 from app.config import get_settings
@@ -185,6 +187,32 @@ def test_refresh_rotates_the_token(public_client):
     assert fresh.json()["refresh_token"] != tokens["refresh_token"]
     assert public_client.post("/oauth/token", data=form).status_code == 400  # the old one worked once
     assert mcp_call(public_client, fresh.json()["access_token"], "tools/list").status_code == 200
+
+
+def test_two_requests_at_the_same_moment_get_one_pair_of_tokens(public_client, monkeypatch):
+    # Both read the code (or the refresh token) as unused before either marks it: only one may win.
+    both_have_read = threading.Barrier(2)
+    mark_once = oauth._mark_once
+
+    def slow_mark(*args):
+        both_have_read.wait(timeout=10)
+        return mark_once(*args)
+
+    monkeypatch.setattr(oauth, "_mark_once", slow_mark)
+
+    def twice(form):
+        with ThreadPoolExecutor(2) as pool:
+            answers = list(pool.map(lambda _: public_client.post("/oauth/token", data=form), range(2)))
+        assert sorted(a.status_code for a in answers) == [200, 400]
+        assert next(a for a in answers if a.status_code == 400).json()["error"] == "invalid_grant"
+        return next(a for a in answers if a.status_code == 200).json()
+
+    client_id, code, verifier, _ = login_code(public_client)
+    form = {"grant_type": "authorization_code", "code": code, "redirect_uri": CALLBACK}
+    tokens = twice({**form, "client_id": client_id, "code_verifier": verifier})
+    form = {"grant_type": "refresh_token", "refresh_token": tokens["refresh_token"], "client_id": client_id}
+    fresh = twice(form)
+    assert mcp_call(public_client, fresh["access_token"], "tools/list").status_code == 200
 
 
 def test_a_new_password_signs_claude_out(public_client):
