@@ -87,6 +87,22 @@ def test_removing_a_calendar_with_events_or_todos_has_to_be_asked_for(client):
         assert db.query(Todo).count() == 0
 
 
+def test_removing_more_than_the_page_said_is_refused(client):
+    # The page counted 1 event; an import added one more since (CAL-4).
+    work = ids(client)["Work"]
+    add_event(client, calendar_id=work)
+    client.post("/api/todos", json={"week": "2026-11-23", "calendar_id": work, "text": "Report"})
+    said = f"/api/calendars/{work}?delete_events=true&expected_events=1&expected_todos="
+    add_event(client, title="Lab 4", calendar_id=work)
+    refused = client.delete(said + "1")
+    assert refused.status_code == 409
+    assert refused.json()["detail"] == "What's on this calendar changed. Check the new count and try again."
+    assert len(client.get("/api/events").json()) == 2
+    right = said.replace("expected_events=1", "expected_events=2")
+    assert client.delete(right + "0").status_code == 409
+    assert client.delete(right + "1").status_code == 204
+
+
 def test_a_todo_alone_also_has_to_be_asked_for(client):
     work = ids(client)["Work"]
     client.post("/api/todos", json={"week": "2026-11-23", "calendar_id": work, "text": "Report"})

@@ -13,6 +13,7 @@ import {
   loadCalendars,
   newCalendarName,
   onCalendarsChange,
+  removeCalendar,
   whatGoes,
 } from "../core/calendars.js";
 import { t } from "../core/i18n.js";
@@ -136,18 +137,17 @@ function removeButton(calendar) {
       return;
     }
     reset();
-    removeCalendar(calendar);
+    remove(calendar);
   });
   reset();
   return button;
 }
 
-async function removeCalendar(calendar) {
+async function remove(calendar) {
   hideStatus(status);
   try {
-    await api(`/api/calendars/${calendar.id}?delete_events=true`, { method: "DELETE" });
+    await removeCalendar(calendar);
     chooseCalendar("all"); // Its tab is gone: show everything.
-    await loadCalendars();
     route();
     bar.querySelector('[data-focus="tab-all"]')?.focus();
   } catch (err) {

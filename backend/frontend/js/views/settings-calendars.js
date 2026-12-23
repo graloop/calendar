@@ -2,7 +2,8 @@
 // with two clicks (the second one says how many events and to-dos go with it).
 
 import { api, json } from "../core/api.js";
-import { getCalendars, loadCalendars, onCalendarsChange, whatGoes } from "../core/calendars.js";
+import { getCalendars, loadCalendars, onCalendarsChange, removeCalendar, whatGoes } from "../core/calendars.js";
+import { loadCourses } from "../core/courses.js";
 import { isSingular, t } from "../core/i18n.js";
 import { route } from "../core/router.js";
 import { el, hideStatus, showStatus, twoClickButton } from "../core/ui.js";
@@ -31,8 +32,8 @@ function removeButton(calendar, isLast) {
     onConfirm: async () => {
       hideStatus(status);
       try {
-        await api(`/api/calendars/${calendar.id}?delete_events=true`, { method: "DELETE" });
-        await loadCalendars();
+        await removeCalendar(calendar);
+        await loadCourses(); // Their event counts changed.
         route();
       } catch (err) {
         showStatus(status, err.message, true);

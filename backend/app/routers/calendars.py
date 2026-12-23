@@ -116,6 +116,8 @@ def update_calendar(calendar_id: int, body: CalendarUpdate, db: Session = Depend
 def delete_calendar(
     calendar_id: int,
     delete_events: bool = Query(False, description="Required when it still has events or to-dos."),
+    expected_events: int | None = Query(None, description="How many events the page said go with it."),
+    expected_todos: int | None = Query(None, description="How many to-dos the page said go with it."),
     db: Session = Depends(get_db),
 ):
     calendar = _get_or_404(db, calendar_id)
@@ -126,6 +128,12 @@ def delete_calendar(
     # The page asks first and says how many; this guards against anything that doesn't.
     if (events or todos) and not delete_events:
         raise HTTPException(status.HTTP_409_CONFLICT, "This calendar still has events or to-dos.")
+    # This can't be undone: when more came in since the page counted (Claude's connector,
+    # the phone...), nothing goes until the right number was shown.
+    if expected_events not in (None, len(events)) or expected_todos not in (None, len(todos)):
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "What's on this calendar changed. Check the new count and try again."
+        )
     for item in [*events, *todos]:
         db.delete(item)
     db.delete(calendar)

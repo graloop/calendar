@@ -47,7 +47,7 @@ function removeButton(course) {
       hideStatus(status);
       try {
         await api(`/api/courses/${course.id}?delete_events=true`, { method: "DELETE" });
-        await loadCourses();
+        await Promise.all([loadCourses(), loadCalendars()]); // The calendars' event counts changed.
         route();
       } catch (err) {
         showStatus(status, err.message, true);

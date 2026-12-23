@@ -8,7 +8,7 @@
 // drag it up or down, with a mouse, a finger or the arrow keys.
 
 import { api, getOnce, json } from "../core/api.js";
-import { chosenCalendar, defaultCalendarId, fillCalendarSelect, onlyChosen } from "../core/calendars.js";
+import { chosenCalendar, defaultCalendarId, fillCalendarSelect, loadCalendars, onlyChosen } from "../core/calendars.js";
 import { addDays } from "../core/dates.js";
 import { t } from "../core/i18n.js";
 import { el, hideStatus, showStatus, twoClickButton } from "../core/ui.js";
@@ -26,6 +26,12 @@ export async function showWeekList(container, monday) {
   const panel = panelFor(container);
   panel.monday = monday;
   await refresh(container);
+}
+
+// A to-do came or went: the calendars' counts, said before removing one, changed too.
+// Behind the scenes: if it fails, the server still refuses to remove more than was said.
+function recount() {
+  loadCalendars().catch(() => {});
 }
 
 async function refresh(container, { focus = null, message = null } = {}) {
@@ -194,7 +200,7 @@ function itemRow(container, item, showCalendar) {
   twoClickButton(remove, {
     label: t("Delete"),
     confirmLabel: t("Click again to delete"),
-    onConfirm: () => send(container, `/api/todos/${item.id}`, { method: "DELETE" }),
+    onConfirm: () => send(container, `/api/todos/${item.id}`, { method: "DELETE" }).then(recount),
   });
   remove.setAttribute("aria-label", t("Delete: {text}", { text: item.text }));
 
@@ -244,6 +250,7 @@ function addForm(container, showCalendar) {
     }
     // The keyboard goes back to the box, ready for the next item.
     refresh(container, { focus: "new" });
+    recount();
   });
   input.dataset.focus = "new";
   return form;

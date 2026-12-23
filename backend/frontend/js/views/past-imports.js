@@ -5,6 +5,7 @@
 // and the button's label says exactly what it will do.
 
 import { api } from "../core/api.js";
+import { loadCalendars } from "../core/calendars.js";
 import { loadCourses } from "../core/courses.js";
 import { formatDay } from "../core/dates.js";
 import { t } from "../core/i18n.js";
@@ -33,7 +34,7 @@ function when(stamp) {
 export async function undoImport(id) {
   const result = await api(`/api/imports/${id}/undo`, { method: "POST" });
   document.dispatchEvent(new CustomEvent("import-undone", { detail: result }));
-  await loadCourses();
+  await Promise.all([loadCourses(), loadCalendars()]); // Their event counts changed.
   route();
   return result;
 }

@@ -83,6 +83,18 @@ export function fillCalendarSelect(select, selected) {
   );
 }
 
+// Removes a calendar with everything on it. Sends the counts the button announced
+// (whatGoes): the server refuses if they're no longer right, since there's no undo.
+// The list is loaded again either way, so the next try announces the right ones.
+export async function removeCalendar(calendar) {
+  const counts = `expected_events=${calendar.event_count}&expected_todos=${calendar.todo_total}`;
+  try {
+    await api(`/api/calendars/${calendar.id}?delete_events=true&${counts}`, { method: "DELETE" });
+  } finally {
+    await loadCalendars();
+  }
+}
+
 // "3 events", "3 events and 1 to-do", "1 to-do": what removing a calendar takes away.
 export function whatGoes(calendar) {
   const parts = [];

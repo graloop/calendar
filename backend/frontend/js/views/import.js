@@ -14,7 +14,7 @@
 // goes in as text (el() and textContent), never as HTML.
 
 import { api, json } from "../core/api.js";
-import { defaultCalendarId, fillCalendarSelect, onCalendarsChange } from "../core/calendars.js";
+import { defaultCalendarId, fillCalendarSelect, loadCalendars, onCalendarsChange } from "../core/calendars.js";
 import { loadCourses } from "../core/courses.js";
 import { formatDay, formatWhen } from "../core/dates.js";
 import { t } from "../core/i18n.js";
@@ -299,7 +299,7 @@ applyBtn.addEventListener("click", async () => {
     undoBtn.classList.toggle("hidden", !lastImportId);
     undoBtn.disabled = false;
     resultPanel.classList.remove("hidden");
-    await loadCourses(); // a new course code made a course, with its colour
+    await Promise.all([loadCourses(), loadCalendars()]); // A new course code makes a new course; counts change.
     await runPreview(); // now every saved line shows as already there
   } catch (err) {
     showStatus(status, err.message, true);

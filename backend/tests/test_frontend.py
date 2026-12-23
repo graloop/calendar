@@ -125,6 +125,13 @@ def test_every_module_a_script_imports_exists():
             assert (script.parent / target).resolve().exists(), f"{script.name} -> {target}"
 
 
+def test_whatever_adds_or_removes_events_reloads_the_calendars_counts():
+    # "Remove calendar" says how many events go with it: a stale count would hide some (CAL-4).
+    for name in ("event", "import", "past-imports", "settings"):
+        source = (FRONTEND / f"js/views/{name}.js").read_text(encoding="utf-8")
+        assert "Promise.all([loadCourses(), loadCalendars()]); //" in source, name
+
+
 def test_scripts_never_build_html_from_strings():
     # An event's text may come from an email or Moodle: it must only ever go in as text.
     assert "innerHTML" not in JS_SOURCE
