@@ -141,6 +141,20 @@ def test_preview_folds_a_weekly_series(tool):
     assert "5 new" in answer
 
 
+def test_preview_tells_every_changed_week_of_a_series(client, tool):
+    # Two weeks were moved by hand, each its own way (CAL-2): both have to be shown before saying yes.
+    line = "2026-11-12 | 13:30-15:20 | class | ABC123 | Lecture | weekly until 2026-12-03; room: D3-2030 |"
+    tool("apply_import", preview_id=_preview_id(tool("preview_import", lines=line)))
+    first, second, third, _ = client.get("/api/events").json()
+    client.patch(f"/api/events/{first['id']}", json={"start_time": "14:00"})
+    client.patch(f"/api/events/{third['id']}", json={"location": "D7-2018"})
+    answer = tool("preview_import", lines=line)
+    assert "0 new, 2 changed, 2 already there" in answer
+    assert f"line 1 · CHANGED #{first['id']} · Thu 2026-11-12 · Lecture · start_time 14:00 → 13:30" in answer
+    assert f"line 1 · CHANGED #{third['id']} · Thu 2026-11-26 · Lecture · location D7-2018 → D3-2030" in answer
+    assert f"line 1 · already there (#{second['id']}), skipped" in answer
+
+
 def test_preview_calendar_and_source_choices(client, tool):
     assert "new events go in calendar Personal" in tool("preview_import", lines=LINES, calendar="personal")
     assert tool("preview_import", lines=LINES, calendar="Nope").startswith(

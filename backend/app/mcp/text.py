@@ -108,7 +108,8 @@ def _change(change: dict) -> str:
 
 def preview_text(out: dict, preview_id: str) -> str:
     """The preview as the Import tab shows it: counts, then one line per row.
-    A weekly line's events are folded into one row per status."""
+    A weekly line's events are folded into one row per status, except the changed
+    ones: each is told in full, so nothing is approved that wasn't shown."""
     c = out["counts"]
     lines = [
         f"PREVIEW {preview_id} · new events go in calendar {out['calendar_name']} · source {out['source']}",
@@ -117,8 +118,10 @@ def preview_text(out: dict, preview_id: str) -> str:
     ]
     shown: dict[tuple, list[dict]] = {}
     for row in out["rows"]:
-        # The events of one weekly line with the same status are told as one row.
-        key = (row["line"], row["status"]) if row.get("series") else (row["line"], row["status"], id(row))
+        # The events of one weekly line with the same status are told as one row,
+        # but each changed one can change something else: one row per event.
+        folded = row.get("series") and row["status"] != "changed"
+        key = (row["line"], row["status"]) if folded else (row["line"], row["status"], id(row))
         shown.setdefault(key, []).append(row)
     for group in shown.values():
         row = group[0]
@@ -138,7 +141,10 @@ def preview_text(out: dict, preview_id: str) -> str:
             lines.append(f"{head} · already there ({where}), skipped · {event}")
         else:
             changes = "; ".join(_change(ch) for ch in row["changes"])
-            lines.append(f"{head} · CHANGED #{row['event_id']} · {row['title']} · {changes}")
+            # Its day too, when that isn't what changed: a weekly class has the same title every week.
+            moved = any(ch["field"] == "date" for ch in row["changes"])
+            title = row["title"] if moved else f"{day(dt.date.fromisoformat(row['date']))} · {row['title']}"
+            lines.append(f"{head} · CHANGED #{row['event_id']} · {title} · {changes}")
     if c["new"] or c["changed"]:
         lines += [
             "",

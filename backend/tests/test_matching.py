@@ -186,9 +186,7 @@ def test_one_of_two_classes_moved(client):
 
 def test_not_knowing_which_class_moved_is_new_rather_than_a_guess(client):
     add_lecture(client, "10:30", "11:20")
-    text = (
-        "2026-11-24 | 11:30-12:20 | class | ABC123 | Lecture\n2026-11-24 | 15:30-16:20 | class | ABC123 | Lecture"
-    )
+    text = "2026-11-24 | 11:30-12:20 | class | ABC123 | Lecture\n2026-11-24 | 15:30-16:20 | class | ABC123 | Lecture"
     assert statuses(text) == ["new", "new"]
     add_lecture(client, "14:30", "15:20")
     assert statuses("2026-11-24 | 12:30-13:20 | class | ABC123 | Lecture") == ["new"]
