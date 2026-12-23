@@ -125,3 +125,94 @@ def test_terms():
     assert term_of(dt.date(2026, 9, 1)) == term_of(dt.date(2026, 12, 31))
     assert term_of(dt.date(2026, 4, 30)) != term_of(dt.date(2026, 5, 1))
     assert term_of(dt.date(2026, 12, 31)) != term_of(dt.date(2027, 1, 1))
+
+
+# --- One page holding several events (CAL-1) ---
+
+PAGE = "https://moodle.example.org/course/view.php?id=9"
+
+
+def test_another_event_from_the_same_page_is_new(client):
+    add_event(client, title="Lab report 1", type="deadline", date="2026-11-20", source_link=PAGE, done=True)
+    for title in ("Project proposal", "Lab report 2", "Lab report 10", "Lab report"):
+        assert statuses(f"2026-11-27 | 23:59 | deadline | ABC123 | {title} | | {PAGE}") == ["new"], title
+
+
+def test_a_number_added_to_the_title_is_another_event(client):
+    add_event(client, title="Quiz", type="exam", date="2026-11-17", source_link=PAGE)
+    assert statuses(f"2026-12-01 | 9:00 | exam | ABC123 | Quiz 2 | | {PAGE}") == ["new"]
+
+
+def test_the_line_with_the_events_own_title_gets_it(client):
+    event = add_event(client, title="TP 2", type="deadline", date="2026-11-20", source_link=PAGE)
+    rows = preview(
+        f"2026-11-25 | 23:59 | deadline | ABC123 | TP 2 (bonus) | | {PAGE}\n"
+        f"2026-11-27 | 23:59 | deadline | ABC123 | TP 2 | | {PAGE}"
+    )
+    assert [(r["status"], r["event_id"]) for r in rows] == [("new", None), ("changed", event["id"])]
+
+
+# --- Two classes on the same day (CAL-7) ---
+
+MORNING = "2026-11-24 | 10:30-11:20 | class | ABC123 | Lecture"
+AFTERNOON = "2026-11-24 | 14:30-15:20 | class | ABC123 | Lecture"
+
+
+def add_lecture(client, start, end):
+    return add_event(client, title="Lecture", type="class", start_time=start, end_time=end)
+
+
+def test_two_classes_on_the_same_day_are_two_events(client):
+    assert statuses(f"{MORNING}\n{AFTERNOON}\n{MORNING}") == ["new", "new", "already"]
+
+
+def test_the_second_class_is_new_when_the_first_is_there(client):
+    morning = add_lecture(client, "10:30", "11:20")
+    for text in (f"{MORNING}\n{AFTERNOON}", f"{AFTERNOON}\n{MORNING}"):
+        rows = {r["start_time"]: (r["status"], r["event_id"]) for r in preview(text)}
+        assert rows == {"10:30": ("already", morning["id"]), "14:30": ("new", None)}
+
+
+def test_one_of_two_classes_moved(client):
+    morning, afternoon = add_lecture(client, "10:30", "11:20"), add_lecture(client, "14:30", "15:20")
+    rows = preview(f"2026-11-24 | 15:30-16:20 | class | ABC123 | Lecture\n{MORNING}")
+    assert [(r["status"], r["event_id"]) for r in rows] == [("changed", afternoon["id"]), ("already", morning["id"])]
+    # Both moved: first to first, last to last, whatever the order of the lines.
+    rows = preview(
+        "2026-11-24 | 15:00-15:50 | class | ABC123 | Lecture\n2026-11-24 | 11:00-11:50 | class | ABC123 | Lecture"
+    )
+    assert [(r["status"], r["event_id"]) for r in rows] == [("changed", afternoon["id"]), ("changed", morning["id"])]
+
+
+def test_not_knowing_which_class_moved_is_new_rather_than_a_guess(client):
+    add_lecture(client, "10:30", "11:20")
+    text = (
+        "2026-11-24 | 11:30-12:20 | class | ABC123 | Lecture\n2026-11-24 | 15:30-16:20 | class | ABC123 | Lecture"
+    )
+    assert statuses(text) == ["new", "new"]
+    add_lecture(client, "14:30", "15:20")
+    assert statuses("2026-11-24 | 12:30-13:20 | class | ABC123 | Lecture") == ["new"]
+
+
+def test_a_deadline_is_due_once_a_day(client):
+    text = "2026-11-24 | 17:00 | deadline | ABC123 | TP 3\n2026-11-24 | 23:59 | deadline | ABC123 | TP 3"
+    assert statuses(text) == ["new", "already"]
+
+
+def test_all_day_and_a_time_are_the_same_event_in_one_import(client):
+    text = "2026-11-24 | all day | exam | ABC123 | Final\n2026-11-24 | 9:00-12:00 | exam | ABC123 | Final"
+    assert statuses(text) == ["new", "already"]
+
+
+# --- The same title, typed or copied from a page (CAL-8) ---
+
+
+def test_curly_and_straight_marks_are_the_same_title(client):
+    add_event(client, title="Rapport d’investigation – partie “A”", type="deadline", start_time="23:59")
+    line = """2026-11-24 | 23:59 | deadline | ABC123 | Rapport d'investigation - partie "A\""""
+    assert statuses(line) == ["already"]
+    # Moved: only the date is a change, the title isn't.
+    rows = preview(line.replace("11-24", "11-27"))
+    assert [c["field"] for c in rows[0]["changes"]] == ["date"]
+    add_event(client, title="Remise de l'essai", type="deadline", start_time="23:59")
+    assert statuses("2026-11-24 | 23:59 | deadline | ABC123 | Remise de l’essai") == ["already"]

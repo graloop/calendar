@@ -283,3 +283,18 @@ def test_choosing_another_calendar_after_the_preview_is_refused(client):
 def test_an_unknown_calendar_is_refused(client):
     response = client.post("/api/import/preview", json={"text": "x", "calendar_id": 999})
     assert response.status_code == 422
+
+
+def test_a_weekly_class_twice_a_day_is_saved_once_each(client):
+    # Two hours of the same class every Tuesday (CAL-7), and nothing twice when imported again.
+    text = (
+        "2026-11-10 | 10:30-11:20 | class | ABC123 | Lecture | weekly until 2026-11-24\n"
+        "2026-11-10 | 14:30-15:20 | class | ABC123 | Lecture | weekly until 2026-11-24"
+    )
+    assert apply(client, text)["added"] == 6
+    assert preview(client, text)["counts"] == {"new": 0, "already": 6, "changed": 0, "error": 0}
+    moved = text.replace("14:30-15:20", "15:30-16:20")
+    assert preview(client, moved)["counts"] == {"new": 0, "already": 3, "changed": 3, "error": 0}
+    apply(client, moved)
+    times = sorted({(e["date"], e["start_time"]) for e in all_events(client)})
+    assert len(times) == 6 and {start for _, start in times} == {"10:30", "15:30"}

@@ -22,9 +22,15 @@ class Base(DeclarativeBase):
     pass
 
 
+# The typographic marks Word, Moodle and mail programs put in by themselves, and
+# the plain ones a keyboard types: the same title can come written either way.
+_PLAIN_MARKS = str.maketrans(dict.fromkeys("’‘ʼ′´`", "'") | dict.fromkeys("“”„", '"') | dict.fromkeys("‐‑‒–—−", "-"))
+
+
 def fold(value: str | None) -> str:
-    """Lowercase, no accents: searching "remise" finds "Remise" and "réunion" finds "Reunion"."""
-    decomposed = unicodedata.normalize("NFKD", value or "")
+    """Lowercase, no accents, plain quotes and dashes: searching "remise" finds "Remise",
+    "réunion" finds "Reunion", and "d'essai" finds "d’essai". Never stored, only compared."""
+    decomposed = unicodedata.normalize("NFKD", (value or "").translate(_PLAIN_MARKS))
     return "".join(c for c in decomposed if not unicodedata.combining(c)).casefold()
 
 
